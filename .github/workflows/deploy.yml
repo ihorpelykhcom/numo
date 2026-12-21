@@ -41,6 +41,34 @@ jobs:
         if: steps.check.outputs.skip == 'false'
         run: pnpm install --frozen-lockfile
 
+      - name: Inject deploy config from secrets
+        if: steps.check.outputs.skip == 'false'
+        env:
+          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
+          CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("wrangler.jsonc", "utf8"));
+            if (process.env.D1_DATABASE_ID) cfg.d1_databases[0].database_id = process.env.D1_DATABASE_ID;
+            cfg.vars = cfg.vars || {};
+            if (process.env.VITE_CLERK_PUBLISHABLE_KEY) cfg.vars.VITE_CLERK_PUBLISHABLE_KEY = process.env.VITE_CLERK_PUBLISHABLE_KEY;
+            if (process.env.CLERK_PUBLISHABLE_KEY) cfg.vars.CLERK_PUBLISHABLE_KEY = process.env.CLERK_PUBLISHABLE_KEY;
+            fs.writeFileSync("wrangler.jsonc", JSON.stringify(cfg, null, 2));
+          '
+
       - name: Build tracker, app, and deploy
         if: steps.check.outputs.skip == 'false'
-        run: pnpm deploy
+        env:
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
+        run: pnpm run deploy
+
+      - name: Sync Worker secrets
+        if: steps.check.outputs.skip == 'false'
+        env:
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+        run: |
+          if [ -n "$CLERK_SECRET_KEY" ]; then
+            printf '%s' "$CLERK_SECRET_KEY" | pnpm exec wrangler secret put CLERK_SECRET_KEY
+          fi
