@@ -1,5 +1,5 @@
-import { Check, Copy, Link2, Plus, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { Check, Copy, ExternalLink, Link2, Plus, Share2, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -34,6 +34,37 @@ export function LinksPage() {
   const [targetUrl, setTargetUrl] = useState('');
   const [slug, setSlug] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [utmLink, setUtmLink] = useState<LinkItem | null>(null);
+  const [utmSource, setUtmSource] = useState('');
+  const [utmMedium, setUtmMedium] = useState('');
+  const [utmCampaign, setUtmCampaign] = useState('');
+  const [copiedTagged, setCopiedTagged] = useState(false);
+
+  const taggedShortUrl = useMemo(() => {
+    if (!utmLink) return '';
+    const base = `${window.location.origin}/go/${utmLink.slug}`;
+    const params = new URLSearchParams();
+    if (utmSource.trim()) params.set('utm_source', utmSource.trim());
+    if (utmMedium.trim()) params.set('utm_medium', utmMedium.trim());
+    if (utmCampaign.trim()) params.set('utm_campaign', utmCampaign.trim());
+    const qs = params.toString();
+    return qs ? `${base}?${qs}` : base;
+  }, [utmLink, utmSource, utmMedium, utmCampaign]);
+
+  const openUtmBuilder = (item: LinkItem) => {
+    setUtmLink(item);
+    setUtmSource('');
+    setUtmMedium('');
+    setUtmCampaign('');
+    setCopiedTagged(false);
+  };
+
+  const copyTaggedUrl = () => {
+    if (!taggedShortUrl) return;
+    navigator.clipboard.writeText(taggedShortUrl);
+    setCopiedTagged(true);
+    setTimeout(() => setCopiedTagged(false), 1500);
+  };
 
   const load = useCallback(() => {
     apiFetch<{ links: LinkItem[] }>('/v1/links').then((res) => setLinks(res.links));
@@ -167,6 +198,14 @@ export function LinksPage() {
                     <TableCell className="text-right font-mono text-xs">{item.clicks}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
+                        <Button
+                          size="icon-xs"
+                          variant="ghost"
+                          onClick={() => openUtmBuilder(item)}
+                          title={uk ? 'Поділитись і UTM-конструктор' : 'Share & UTM builder'}
+                        >
+                          <Share2 className="size-3.5" />
+                        </Button>
                         <Button size="icon-xs" variant="ghost" onClick={() => copyLink(item)}>
                           {copiedId === item.id ? (
                             <Check className="size-3.5 text-emerald-400" />
@@ -186,6 +225,85 @@ export function LinksPage() {
           </Table>
         </CardContent>
       </Card>
+
+      <Dialog open={Boolean(utmLink)} onOpenChange={(next) => !next && setUtmLink(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {uk ? 'Поділитись лінком і UTM-конструктор' : 'Share Link & UTM Builder'}
+            </DialogTitle>
+          </DialogHeader>
+          {utmLink && (
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <Label>{uk ? 'Назва' : 'Link'}</Label>
+                <div className="text-xs font-medium text-foreground">{utmLink.title}</div>
+                <div className="truncate font-mono text-[11px] text-muted-foreground">
+                  → {utmLink.targetUrl}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="utm-source">utm_source</Label>
+                  <Input
+                    id="utm-source"
+                    placeholder="twitter"
+                    value={utmSource}
+                    onChange={(e) => setUtmSource(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="utm-medium">utm_medium</Label>
+                  <Input
+                    id="utm-medium"
+                    placeholder="social"
+                    value={utmMedium}
+                    onChange={(e) => setUtmMedium(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="utm-campaign">utm_campaign</Label>
+                  <Input
+                    id="utm-campaign"
+                    placeholder="launch"
+                    value={utmCampaign}
+                    onChange={(e) => setUtmCampaign(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>{uk ? 'Готовий короткий URL' : 'Generated Short URL'}</Label>
+                <div className="flex items-center gap-2">
+                  <Input readOnly value={taggedShortUrl} className="font-mono text-xs" />
+                  <Button type="button" size="sm" variant="outline" onClick={copyTaggedUrl}>
+                    {copiedTagged ? (
+                      <Check className="size-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="size-3.5" />
+                    )}
+                    {copiedTagged ? (uk ? 'Скопійовано' : 'Copied') : uk ? 'Копіювати' : 'Copy'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            {utmLink && (
+              <Button asChild variant="secondary" size="sm">
+                <a href={taggedShortUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="size-3.5" />
+                  {uk ? 'Відкрити' : 'Open URL'}
+                </a>
+              </Button>
+            )}
+            <Button type="button" size="sm" onClick={() => setUtmLink(null)}>
+              {uk ? 'Готово' : 'Done'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

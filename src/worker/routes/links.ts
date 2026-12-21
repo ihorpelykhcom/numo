@@ -1,17 +1,23 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { isbot } from 'isbot';
 import { z } from 'zod';
 import { getDb } from '../db';
 import { links } from '../db/schema';
 import type { AppEnv } from '../lib/auth';
 import { randomSlug } from '../lib/crypto';
+import { isAllowedTargetUrl, isPrefetchOrBotRequest } from '../lib/validation';
 
 export const linksRouter = new Hono<AppEnv>();
 export const goRouter = new Hono<AppEnv>();
 
 const createLinkSchema = z.object({
   title: z.string().trim().min(1).max(100),
-  targetUrl: z.string().trim().url(),
+  targetUrl: z
+    .string()
+    .trim()
+    .url()
+    .refine(isAllowedTargetUrl, { message: 'Only http and https URLs are allowed' }),
   slug: z
     .string()
     .trim()
@@ -73,10 +79,24 @@ goRouter.get('/:slug', async (c) => {
     return c.notFound();
   }
 
-  await db
-    .update(links)
-    .set({ clicks: sql`${links.clicks} + 1` })
-    .where(eq(links.id, found.id));
+  const ua = c.req.header('User-Agent') || '';
+  const skipCount = isPrefetchOrBotRequest(
+    ua,
+    {
+      purpose: c.req.header('purpose'),
+      secPurpose: c.req.header('sec-purpose'),
+      xPurpose: c.req.header('x-purpose'),
+      xMoz: c.req.header('x-moz'),
+    },
+    isbot,
+  );
+
+  if (!skipCount) {
+    await db
+      .update(links)
+      .set({ clicks: sql`${links.clicks} + 1` })
+      .where(eq(links.id, found.id));
+  }
 
   return c.redirect(found.targetUrl, 302);
 });

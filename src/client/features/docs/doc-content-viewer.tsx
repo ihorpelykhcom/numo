@@ -1,10 +1,14 @@
 import * as React from 'react';
+import { usePreferences } from '@/lib/preferences';
 
 interface DocContentViewerProps {
   htmlContent: string;
 }
 
 export function DocContentViewer({ htmlContent }: DocContentViewerProps) {
+  const { lang } = usePreferences();
+  const copyLabel = lang === 'uk' ? 'Копіювати' : 'Copy';
+  const copiedLabel = lang === 'uk' ? 'Скопійовано' : 'Copied';
   const containerRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -83,7 +87,18 @@ export function DocContentViewer({ htmlContent }: DocContentViewerProps) {
     const preElements = containerRef.current.querySelectorAll('pre');
 
     preElements.forEach((pre) => {
-      if (pre.parentElement?.classList.contains('code-block-wrapper')) return;
+      if (pre.parentElement?.classList.contains('code-block-wrapper')) {
+        const existingButton = pre.parentElement.querySelector('button[data-copy-btn]') as HTMLButtonElement | null;
+        if (existingButton) {
+          existingButton.dataset.copyLabel = copyLabel;
+          existingButton.dataset.copiedLabel = copiedLabel;
+          const existingLabel = existingButton.querySelector('[data-copy-label]');
+          if (existingLabel && existingButton.dataset.copied !== 'true') {
+            existingLabel.textContent = copyLabel;
+          }
+        }
+        return;
+      }
 
       const codeElement = pre.querySelector('code');
       const textToCopy = codeElement ? codeElement.innerText : pre.innerText;
@@ -114,25 +129,30 @@ export function DocContentViewer({ htmlContent }: DocContentViewerProps) {
 
       const copyButton = document.createElement('button');
       copyButton.type = 'button';
+      copyButton.dataset.copyBtn = 'true';
+      copyButton.dataset.copyLabel = copyLabel;
+      copyButton.dataset.copiedLabel = copiedLabel;
       copyButton.className =
         'inline-flex items-center gap-1.5 rounded px-2 py-1 text-[11px] text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition cursor-pointer font-sans font-medium';
 
       const renderCopyDefault = () => {
+        copyButton.dataset.copied = 'false';
         copyButton.innerHTML = `
           <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5">
             <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
             <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
           </svg>
-          <span>Копіювати</span>
+          <span data-copy-label>${copyButton.dataset.copyLabel || copyLabel}</span>
         `;
       };
 
       const renderCopySuccess = () => {
+        copyButton.dataset.copied = 'true';
         copyButton.innerHTML = `
           <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5 text-emerald-400">
             <polyline points="20 6 9 17 4 12"></polyline>
           </svg>
-          <span class="text-emerald-400 font-medium">Скопійовано</span>
+          <span data-copy-label class="text-emerald-400 font-medium">${copyButton.dataset.copiedLabel || copiedLabel}</span>
         `;
       };
 
@@ -168,7 +188,7 @@ export function DocContentViewer({ htmlContent }: DocContentViewerProps) {
       wrapper.appendChild(headerBar);
       wrapper.appendChild(pre);
     });
-  }, [htmlContent]);
+  }, [htmlContent, copyLabel, copiedLabel]);
 
   return (
     <div

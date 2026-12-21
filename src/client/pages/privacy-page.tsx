@@ -51,7 +51,7 @@ export function PrivacyPage({ onBack }: PrivacyPageProps) {
         {
           title: '6. Контакти',
           paragraphs: [
-            'Питання щодо цієї політики або ваших даних: support@ihornone.site.',
+            'Питання щодо цієї політики або ваших даних: support@ihorpelykh.com.',
             'Дата набуття чинності: 3 грудня 2026 року. Якщо політика зміниться, ми оновимо цю сторінку.',
           ],
         },
@@ -96,7 +96,7 @@ export function PrivacyPage({ onBack }: PrivacyPageProps) {
         {
           title: '6. Contact',
           paragraphs: [
-            'Questions about this policy or your data: support@ihornone.site.',
+            'Questions about this policy or your data: support@ihorpelykh.com.',
             'Effective date: December 3, 2026. If this policy changes, we will update this page.',
           ],
         },

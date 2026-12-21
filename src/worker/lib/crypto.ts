@@ -8,8 +8,19 @@ export async function sha256Hex(input: string): Promise<string> {
 
 export function randomSlug(length = 8): string {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  const bytes = crypto.getRandomValues(new Uint8Array(length));
-  return Array.from(bytes, (b) => chars[b % chars.length]).join('');
+  const maxValid = Math.floor(256 / chars.length) * chars.length;
+  let result = '';
+  while (result.length < length) {
+    const batchSize = Math.max(length - result.length, 16);
+    const bytes = crypto.getRandomValues(new Uint8Array(batchSize));
+    for (const b of bytes) {
+      if (b < maxValid) {
+        result += chars[b % chars.length];
+        if (result.length === length) break;
+      }
+    }
+  }
+  return result;
 }
 
 export function generateApiKey(): { raw: string; prefix: string } {

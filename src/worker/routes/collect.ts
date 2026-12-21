@@ -8,6 +8,7 @@ import { getDb } from '../db';
 import { eventData, events, sessions, websites } from '../db/schema';
 import type { AppEnv } from '../lib/auth';
 import { sha256Hex } from '../lib/crypto';
+import { isAllowedCollectOrigin } from '../lib/validation';
 
 const collectSchema = z.object({
   websiteId: z.string().min(1),
@@ -88,10 +89,10 @@ export const collectRouter = new Hono<AppEnv>();
 collectRouter.use(
   '*',
   cors({
-    origin: (origin) => origin || '*',
+    origin: '*',
     allowMethods: ['POST', 'OPTIONS'],
     allowHeaders: ['Content-Type'],
-    credentials: true,
+    credentials: false,
     maxAge: 86400,
   }),
 );
@@ -128,13 +129,21 @@ collectRouter.post('/', async (c) => {
     return c.json({ error: 'Website not found' }, 404);
   }
 
+  if (!isAllowedCollectOrigin(c.req.header('Origin'), c.req.header('Referer'), site.domain)) {
+    return c.json({ error: 'Origin not allowed' }, 403);
+  }
+
   const now = Date.now();
   const ip =
     c.req.header('cf-connecting-ip') ||
     c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ||
     '0.0.0.0';
   const dayBucket = Math.floor(now / DAY_MS);
-  const visitorHash = await sha256Hex(`${site.id}:${ip}:${ua}:${dayBucket}`);
+  const hashSalt = c.env.HASH_SALT?.trim();
+  const visitorInput = hashSalt
+    ? `${hashSalt}:${site.id}:${ip}:${ua}:${dayBucket}`
+    : `${site.id}:${ip}:${ua}:${dayBucket}`;
+  const visitorHash = await sha256Hex(visitorInput);
 
   const cf = (c.req.raw as Request & { cf?: Record<string, unknown> }).cf;
   const country =

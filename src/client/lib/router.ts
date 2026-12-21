@@ -17,8 +17,18 @@ export const PAGE_PATHS: Record<NavPageId, string> = {
   privacy: '/privacy',
 };
 
-export function pathToPage(pathname: string): NavPageId {
+export function isDemoPath(pathname: string): boolean {
   const clean = pathname.replace(/\/+$/, '') || '/';
+  return clean === '/demo' || clean.startsWith('/demo/');
+}
+
+export function pathToPage(pathname: string): NavPageId {
+  let clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/demo') {
+    clean = '/';
+  } else if (clean.startsWith('/demo/')) {
+    clean = clean.slice('/demo'.length) || '/';
+  }
   if (clean === '/docs' || clean.startsWith('/docs/')) return 'docs';
   for (const [page, path] of Object.entries(PAGE_PATHS)) {
     if (path === clean) return page as NavPageId;
@@ -26,8 +36,12 @@ export function pathToPage(pathname: string): NavPageId {
   return 'overview';
 }
 
-export function buildPageHref(page: NavPageId, websiteId?: string | 'all'): string {
-  const base = PAGE_PATHS[page] || '/';
+export function buildPageHref(
+  page: NavPageId,
+  websiteId?: string | 'all',
+  demoMode = false,
+): string {
+  const rawBase = PAGE_PATHS[page] || '/';
   const isGlobal =
     page === 'docs' ||
     page === 'mcp' ||
@@ -35,6 +49,12 @@ export function buildPageHref(page: NavPageId, websiteId?: string | 'all'): stri
     page === 'links' ||
     page === 'settings' ||
     page === 'privacy';
+  const base =
+    demoMode && page !== 'docs' && page !== 'privacy'
+      ? rawBase === '/'
+        ? '/demo'
+        : `/demo${rawBase}`
+      : rawBase;
   if (!isGlobal && websiteId && websiteId !== 'all') {
     return `${base}?websiteId=${encodeURIComponent(websiteId)}`;
   }
@@ -61,8 +81,9 @@ export function useAppRoute() {
     setSearch(window.location.search);
   }, []);
 
+  const isDemo = isDemoPath(pathname);
   const activePage = pathToPage(pathname);
   const queryWebsiteId = new URLSearchParams(search).get('websiteId') || 'all';
 
-  return { pathname, activePage, queryWebsiteId, navigateUrl };
+  return { pathname, isDemo, activePage, queryWebsiteId, navigateUrl };
 }

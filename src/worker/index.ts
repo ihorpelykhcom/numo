@@ -14,6 +14,14 @@ import { websitesRouter } from './routes/websites';
 const app = new Hono<AppEnv>();
 const v1 = new Hono<AppEnv>();
 
+// Security headers middleware
+app.use('*', async (c, next) => {
+  await next();
+  c.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  c.header('X-Content-Type-Options', 'nosniff');
+  c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+});
+
 // Public endpoints
 v1.get('/health', async (c) => {
   let dbStatus: 'ok' | 'error' = 'ok';

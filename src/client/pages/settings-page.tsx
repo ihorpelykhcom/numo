@@ -1,18 +1,11 @@
-import { LogOut, Settings } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/page-header';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
-import { apiFetch } from '@/lib/api';
 import { usePreferences } from '@/lib/preferences';
 
-interface SettingsPageProps {
-  authRequired: boolean;
-  onLoggedOut: () => void;
-}
-
-export function SettingsPage({ authRequired, onLoggedOut }: SettingsPageProps) {
+export function SettingsPage() {
   const { lang } = usePreferences();
   const uk = lang === 'uk';
   const [disabled, setDisabled] = useState(() => {
@@ -31,11 +24,6 @@ export function SettingsPage({ authRequired, onLoggedOut }: SettingsPageProps) {
     } catch {
       // ignore
     }
-  };
-
-  const handleLogout = async () => {
-    await apiFetch('/v1/auth/logout', { method: 'POST' });
-    onLoggedOut();
   };
 
   return (
@@ -62,23 +50,6 @@ export function SettingsPage({ authRequired, onLoggedOut }: SettingsPageProps) {
           <Switch checked={disabled} onCheckedChange={toggleSelfIgnore} />
         </CardContent>
       </Card>
-
-      {authRequired && (
-        <Card className="border-border/60 bg-card">
-          <CardContent className="flex items-center justify-between p-4">
-            <div>
-              <p className="text-sm font-medium">{uk ? 'Сесія' : 'Session'}</p>
-              <p className="text-xs text-muted-foreground">
-                {uk ? 'Захищено ADMIN_PASSWORD' : 'Protected by ADMIN_PASSWORD'}
-              </p>
-            </div>
-            <Button size="sm" variant="outline" onClick={handleLogout}>
-              <LogOut className="size-4" />
-              {uk ? 'Вийти' : 'Sign out'}
-            </Button>
-          </CardContent>
-        </Card>
-      )}
     </div>
   );
 }

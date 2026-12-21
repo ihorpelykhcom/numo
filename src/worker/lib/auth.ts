@@ -3,7 +3,7 @@ import type { Context, Next } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { getDb } from '../db';
 import { apiKeys } from '../db/schema';
-import { verifyClerkJwt } from './clerk-jwt';
+import { buildClerkVerifyOptions, verifyClerkJwt } from './clerk-jwt';
 import { sha256Hex } from './crypto';
 
 export type AppEnv = {
@@ -11,6 +11,9 @@ export type AppEnv = {
     CLERK_PUBLISHABLE_KEY?: string;
     VITE_CLERK_PUBLISHABLE_KEY?: string;
     CLERK_SECRET_KEY?: string;
+    CLERK_AUTHORIZED_PARTIES?: string;
+    CLERK_AUDIENCE?: string;
+    HASH_SALT?: string;
   };
   Variables: {
     userId: string;
@@ -67,7 +70,7 @@ export async function resolveAuthUserId(c: Context<AppEnv>): Promise<string | nu
   const jwt = bearer || getCookie(c, '__session');
   if (!jwt) return null;
 
-  const session = await verifyClerkJwt(jwt, pubKey);
+  const session = await verifyClerkJwt(jwt, pubKey, buildClerkVerifyOptions(c.env));
   return session?.userId ?? null;
 }
 

@@ -1,8 +1,9 @@
 import { and, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '../db';
 import { eventData, events, goals, sessions, websites } from '../db/schema';
+import { computeDeltaPercent, type DateRangeKey, zeroFillSeries } from './time-series';
 
-export type DateRangeKey = '24h' | '7d' | '30d' | '90d';
+export type { DateRangeKey };
 
 export interface AnalyticsFilter {
   userId: string;
@@ -158,11 +159,6 @@ async function computePeriodKpis(
   };
 }
 
-function pctDelta(current: number, previous: number): number {
-  if (previous === 0) return current > 0 ? 100 : 0;
-  return Math.round(((current - previous) / previous) * 1000) / 10;
-}
-
 export async function getOverviewAnalytics(d1: D1Database, filter: AnalyticsFilter) {
   const allowedIds = await resolveAllowedWebsiteIds(d1, filter.userId, filter.websiteId);
   const { start, end, prevStart, prevEnd } = getBounds(filter.range);
@@ -199,7 +195,7 @@ export async function getOverviewAnalytics(d1: D1Database, filter: AnalyticsFilt
     })
     .from(events);
 
-  const series = needsSessionJoin(filter)
+  const seriesRows = needsSessionJoin(filter)
     ? await tsQuery
         .innerJoin(sessions, eq(events.sessionId, sessions.id))
         .where(and(...conds))
@@ -207,23 +203,30 @@ export async function getOverviewAnalytics(d1: D1Database, filter: AnalyticsFilt
         .orderBy(bucketExpr)
     : await tsQuery.where(and(...conds)).groupBy(bucketExpr).orderBy(bucketExpr);
 
+  const series = zeroFillSeries(
+    filter.range,
+    seriesRows.map((s) => ({
+      bucket: s.bucket,
+      pageviews: Number(s.pageviews),
+      visitors: Number(s.visitors),
+    })),
+    start,
+    end,
+  );
+
   return {
     range: filter.range,
     kpis: {
       ...current,
       deltas: {
-        pageviews: pctDelta(current.pageviews, previous.pageviews),
-        visitors: pctDelta(current.visitors, previous.visitors),
-        visits: pctDelta(current.visits, previous.visits),
-        bounceRate: pctDelta(current.bounceRate, previous.bounceRate),
-        avgDurationSec: pctDelta(current.avgDurationSec, previous.avgDurationSec),
+        pageviews: computeDeltaPercent(current.pageviews, previous.pageviews),
+        visitors: computeDeltaPercent(current.visitors, previous.visitors),
+        visits: computeDeltaPercent(current.visits, previous.visits),
+        bounceRate: computeDeltaPercent(current.bounceRate, previous.bounceRate),
+        avgDurationSec: computeDeltaPercent(current.avgDurationSec, previous.avgDurationSec),
       },
     },
-    series: series.map((s) => ({
-      date: s.bucket,
-      pageviews: Number(s.pageviews),
-      visitors: Number(s.visitors),
-    })),
+    series,
   };
 }
 
@@ -441,55 +444,73 @@ export async function getEventsAndGoalsAnalytics(
 
   const customConds = buildEventWhere(filter, allowedIds, start, end);
   customConds.push(eq(events.eventType, 'custom'));
+  const eventFilterConds = buildEventWhere(filter, allowedIds, start, end);
+  const joinSessions = needsSessionJoin(filter);
+
+  const customEventsTotalQuery = db
+    .select({ total: sql<number>`count(distinct coalesce(${events.eventName}, 'event'))` })
+    .from(events);
+  const customEventsQuery = db
+    .select({
+      name: sql<string>`coalesce(${events.eventName}, 'event')`,
+      count: sql<number>`count(*)`,
+      visitors: sql<number>`count(distinct ${events.sessionId})`,
+    })
+    .from(events);
+  const propsTotalQuery = db
+    .select({ total: sql<number>`count(*)` })
+    .from(eventData)
+    .innerJoin(events, eq(eventData.eventId, events.id));
+  const recentPropsQuery = db
+    .select({
+      id: eventData.id,
+      key: eventData.key,
+      value: eventData.value,
+      createdAt: eventData.createdAt,
+    })
+    .from(eventData)
+    .innerJoin(events, eq(eventData.eventId, events.id));
 
   const [customEventsTotalRow, customEvents, propsTotalRow, recentProps, goalsList] =
     await Promise.all([
-      db
-        .select({ total: sql<number>`count(distinct coalesce(${events.eventName}, 'event'))` })
-        .from(events)
-        .where(and(...customConds))
-        .get(),
-      db
-        .select({
-          name: sql<string>`coalesce(${events.eventName}, 'event')`,
-          count: sql<number>`count(*)`,
-          visitors: sql<number>`count(distinct ${events.sessionId})`,
-        })
-        .from(events)
-        .where(and(...customConds))
-        .groupBy(events.eventName)
-        .orderBy(desc(sql`count(*)`))
-        .limit(eventsLimit)
-        .offset((eventsPage - 1) * eventsLimit),
-      db
-        .select({ total: sql<number>`count(*)` })
-        .from(eventData)
-        .where(
-          and(
-            inArray(eventData.websiteId, allowedIds),
-            gte(eventData.createdAt, start),
-            lte(eventData.createdAt, end),
-          ),
-        )
-        .get(),
-      db
-        .select({
-          id: eventData.id,
-          key: eventData.key,
-          value: eventData.value,
-          createdAt: eventData.createdAt,
-        })
-        .from(eventData)
-        .where(
-          and(
-            inArray(eventData.websiteId, allowedIds),
-            gte(eventData.createdAt, start),
-            lte(eventData.createdAt, end),
-          ),
-        )
-        .orderBy(desc(eventData.createdAt))
-        .limit(propsLimit)
-        .offset((propsPage - 1) * propsLimit),
+      joinSessions
+        ? customEventsTotalQuery
+            .innerJoin(sessions, eq(events.sessionId, sessions.id))
+            .where(and(...customConds))
+            .get()
+        : customEventsTotalQuery.where(and(...customConds)).get(),
+      joinSessions
+        ? customEventsQuery
+            .innerJoin(sessions, eq(events.sessionId, sessions.id))
+            .where(and(...customConds))
+            .groupBy(events.eventName)
+            .orderBy(desc(sql`count(*)`))
+            .limit(eventsLimit)
+            .offset((eventsPage - 1) * eventsLimit)
+        : customEventsQuery
+            .where(and(...customConds))
+            .groupBy(events.eventName)
+            .orderBy(desc(sql`count(*)`))
+            .limit(eventsLimit)
+            .offset((eventsPage - 1) * eventsLimit),
+      joinSessions
+        ? propsTotalQuery
+            .innerJoin(sessions, eq(events.sessionId, sessions.id))
+            .where(and(...eventFilterConds))
+            .get()
+        : propsTotalQuery.where(and(...eventFilterConds)).get(),
+      joinSessions
+        ? recentPropsQuery
+            .innerJoin(sessions, eq(events.sessionId, sessions.id))
+            .where(and(...eventFilterConds))
+            .orderBy(desc(eventData.createdAt))
+            .limit(propsLimit)
+            .offset((propsPage - 1) * propsLimit)
+        : recentPropsQuery
+            .where(and(...eventFilterConds))
+            .orderBy(desc(eventData.createdAt))
+            .limit(propsLimit)
+            .offset((propsPage - 1) * propsLimit),
       db
         .select()
         .from(goals)

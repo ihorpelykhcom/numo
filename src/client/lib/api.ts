@@ -140,12 +140,21 @@ export function buildAnalyticsQuery(
 }
 
 let tokenProvider: (() => Promise<string | null>) | null = null;
+let demoModeEnabled = false;
 
 export function setAuthTokenProvider(provider: (() => Promise<string | null>) | null) {
   tokenProvider = provider;
 }
 
+export function setDemoMode(enabled: boolean) {
+  demoModeEnabled = enabled;
+}
+
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  if (demoModeEnabled && path.startsWith('/v1/') && !path.startsWith('/v1/share/')) {
+    const { handleDemoApiFetch } = await import('./demo-api');
+    return handleDemoApiFetch<T>(path, init);
+  }
   const token = tokenProvider ? await tokenProvider().catch(() => null) : null;
   const res = await fetch(path, {
     ...init,

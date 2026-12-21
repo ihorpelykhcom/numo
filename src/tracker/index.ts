@@ -17,6 +17,10 @@
     } catch {
       // ignore storage errors
     }
+    const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
+    if (nav.doNotTrack === '1' || nav.globalPrivacyControl === true) {
+      return true;
+    }
     const h = location.hostname;
     if (!allowLocal && (h === 'localhost' || h === '127.0.0.1' || h === '::1')) {
       return true;
@@ -78,8 +82,12 @@
 
   const origReplace = history.replaceState.bind(history);
   history.replaceState = (...args) => {
+    const prevUrl = location.pathname + location.search;
     origReplace(...args);
-    handleNavigation();
+    const nextUrl = location.pathname + location.search;
+    if (nextUrl !== prevUrl) {
+      handleNavigation();
+    }
   };
 
   window.addEventListener('popstate', handleNavigation);

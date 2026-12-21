@@ -110,9 +110,34 @@ async function getCryptoKey(jwksUrl: string, kid: string): Promise<CryptoKey | n
   return key;
 }
 
+export interface VerifyClerkJwtOptions {
+  authorizedParties?: string[];
+  audience?: string[];
+}
+
+function parseClaimList(raw?: string): string[] | undefined {
+  if (!raw) return undefined;
+  const items = raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return items.length > 0 ? items : undefined;
+}
+
+export function buildClerkVerifyOptions(env: {
+  CLERK_AUTHORIZED_PARTIES?: string;
+  CLERK_AUDIENCE?: string;
+}): VerifyClerkJwtOptions {
+  return {
+    authorizedParties: parseClaimList(env.CLERK_AUTHORIZED_PARTIES),
+    audience: parseClaimList(env.CLERK_AUDIENCE),
+  };
+}
+
 export async function verifyClerkJwt(
   token: string,
   publishableKey?: string,
+  options?: VerifyClerkJwtOptions,
 ): Promise<VerifiedClerkSession | null> {
   const instance = parseClerkInstance(publishableKey);
   if (!instance) return null;
@@ -130,6 +155,20 @@ export async function verifyClerkJwt(
   if (typeof payload.nbf === 'number' && payload.nbf > nowSec + 30) return null;
   if (typeof payload.iss !== 'string' || !instance.issuers.includes(payload.iss)) return null;
   if (typeof payload.sub !== 'string' || !payload.sub) return null;
+
+  if (options?.authorizedParties && options.authorizedParties.length > 0) {
+    if (typeof payload.azp !== 'string' || !options.authorizedParties.includes(payload.azp)) {
+      return null;
+    }
+  }
+
+  if (options?.audience && options.audience.length > 0) {
+    const aud = payload.aud;
+    const audMatch = Array.isArray(aud)
+      ? aud.some((item) => typeof item === 'string' && options.audience!.includes(item))
+      : typeof aud === 'string' && options.audience.includes(aud);
+    if (!audMatch) return null;
+  }
 
   const key = await getCryptoKey(instance.jwksUrl, header.kid);
   if (!key) return null;

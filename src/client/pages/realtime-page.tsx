@@ -1,5 +1,5 @@
-import { Radio, RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { AlertCircle, Radio, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,20 +20,67 @@ export function RealtimePage({ websiteId }: { websiteId: string | 'all' }) {
   const { lang } = usePreferences();
   const uk = lang === 'uk';
   const [data, setData] = useState<RealtimeResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
 
-  const load = useCallback(() => {
-    setLoading(true);
-    apiFetch<RealtimeResponse>(`/v1/analytics/realtime?websiteId=${encodeURIComponent(websiteId)}`)
-      .then(setData)
-      .finally(() => setLoading(false));
-  }, [websiteId]);
+  const load = useCallback(
+    (manual = false) => {
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+      if (manual) setRefreshing(true);
+
+      apiFetch<RealtimeResponse>(`/v1/analytics/realtime?websiteId=${encodeURIComponent(websiteId)}`)
+        .then((res) => {
+          setData(res);
+          setError(null);
+        })
+        .catch((err) => {
+          const message =
+            err instanceof Error && err.message
+              ? err.message
+              : uk
+                ? 'Не вдалося оновити realtime-дані.'
+                : 'Failed to refresh realtime data.';
+          setError(message);
+        })
+        .finally(() => {
+          inFlightRef.current = false;
+          setInitialLoading(false);
+          if (manual) setRefreshing(false);
+        });
+    },
+    [websiteId, uk],
+  );
 
   useEffect(() => {
-    load();
-    const timer = setInterval(load, 5000);
-    return () => clearInterval(timer);
+    setInitialLoading(true);
+    load(false);
+
+    const timer = setInterval(() => {
+      if (!document.hidden) {
+        load(false);
+      }
+    }, 5000);
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        load(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [load]);
+
+  const uniquePages = useMemo(() => {
+    if (!data) return 0;
+    return new Set(data.events.map((e) => e.urlPath)).size;
+  }, [data]);
 
   return (
     <div className="flex flex-col gap-4 md:gap-6">
@@ -46,11 +93,31 @@ export function RealtimePage({ websiteId }: { websiteId: string | 'all' }) {
         }
         icon={<Radio className="size-5 text-primary" />}
       >
-        <Button size="sm" variant="outline" onClick={load} disabled={loading}>
-          <RefreshCw className="size-3.5" />
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => load(true)}
+          disabled={initialLoading || refreshing}
+        >
+          <RefreshCw className={`size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
           {uk ? 'Оновити' : 'Refresh'}
         </Button>
       </PageHeader>
+
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <Button size="xs" variant="outline" onClick={() => load(true)}>
+            {uk ? 'Спробувати знову' : 'Retry'}
+          </Button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card className="border-border/60 bg-card">
@@ -61,6 +128,24 @@ export function RealtimePage({ websiteId }: { websiteId: string | 'all' }) {
             <CardTitle className="text-3xl font-bold tabular-nums text-emerald-500 dark:text-emerald-400">
               {data ? data.activeVisitors : 0}
             </CardTitle>
+          </CardHeader>
+        </Card>
+        <Card className="border-border/60 bg-card">
+          <CardHeader className="pb-2">
+            <CardDescription className="text-xs">
+              {uk ? 'Події у потоці (5 хв)' : 'Recent Events (5m)'}
+            </CardDescription>
+            <CardTitle className="text-3xl font-bold tabular-nums">
+              {data ? data.events.length : 0}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+        <Card className="border-border/60 bg-card">
+          <CardHeader className="pb-2">
+            <CardDescription className="text-xs">
+              {uk ? 'Активні сторінки (5 хв)' : 'Active Pages (5m)'}
+            </CardDescription>
+            <CardTitle className="text-3xl font-bold tabular-nums">{uniquePages}</CardTitle>
           </CardHeader>
         </Card>
       </div>
