@@ -1,15 +1,19 @@
-# Основні ендпоінти `/v1/*`
+# Основні ендпоінти `/v1/numo/*`
 
-Повна OpenAPI 3.1 специфікація доступна за адресою: [`/v1/openapi.json`]({{ORIGIN}}/v1/openapi.json).
+Базовий URL: `https://services.api.ihorcore.com/v1/numo`.  
+Машинозчитувана специфікація для ШІ: [`/llms.txt`]({{ORIGIN}}/llms.txt).
 
 | Метод | Шлях | Опис |
 | :--- | :--- | :--- |
-| `GET` | `/v1/health` | Статус Worker та бази D1 |
-| `POST` | `/v1/collect` | Прийом подій від трекера (публічний) |
-| `GET / POST` | `/v1/websites` | Список та створення сайтів |
-| `GET` | `/v1/analytics/overview` | KPI (pageviews, visitors, bounceRate) + графік |
-| `GET` | `/v1/analytics/traffic` | Сторінки, реферери та UTM-розбивка |
-| `GET` | `/v1/analytics/audience` | Країни, міста, пристрої, браузери |
-| `GET` | `/v1/analytics/realtime` | Активні відвідувачі за останні 5 хв |
-| `GET / POST` | `/v1/links` | Короткі посилання (`/go/:slug`) |
-| `GET` | `/v1/share/:slug` | Публічна статистика сайту |
+| `POST` | `/collect` | Публічний прийом pageviews, подій та `identify` |
+| `GET` | `/me` | Поточний користувач, роль та `orgId` |
+| `GET / POST` | `/websites` | Список та створення сайтів |
+| `POST` | `/websites/:id/reset` | Очистити статистику сайту без видалення |
+| `GET` | `/analytics/overview` | KPI + таймсерія + усі розбивки (підтримує фільтри та `compare=1`) |
+| `GET` | `/analytics/metrics` | Детальна розбивка за будь-яким виміром (`?type=...`) |
+| `GET` | `/analytics/realtime` | Активність за останні 30 хв + живий потік подій |
+| `GET` | `/analytics/events` | Агреговані кастомні події за період |
+| `GET` | `/sessions` | Список сесій, `/sessions/:id` — таймлайн, `/sessions/weekly` — heatmap |
+| `GET / POST` | `/goals` | Цілі конверсій (URL або подія) |
+| `POST / GET` | `/reports/*` | `funnel`, `retention`, `journey`, `attribution`, `revenue` |
+| `GET / POST` | `/api-keys` | Персональні API-ключі (`numo_...`) |

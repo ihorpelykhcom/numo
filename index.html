@@ -7,16 +7,10 @@
     <title>numo — Web Analytics</title>
     <script>
       try {
-        var t = localStorage.getItem('numo.theme');
-        if (t === 'light') {
-          document.documentElement.classList.remove('dark');
-          document.documentElement.style.colorScheme = 'light';
-        } else {
-          document.documentElement.classList.add('dark');
-          document.documentElement.style.colorScheme = 'dark';
-        }
-        var l = localStorage.getItem('numo.lang');
-        if (l === 'en' || l === 'uk') document.documentElement.lang = l;
+        var t = localStorage.getItem('numo-theme') || localStorage.getItem('numo.theme');
+        var isDark = t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.classList.toggle('dark', isDark);
+        document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
       } catch (e) {}
     </script>
   </head>

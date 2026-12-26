@@ -10,21 +10,13 @@
       "custom_domain": true
     }
   ],
+  "vars": {
+    "UPSTREAM_API_URL": "https://services.api.ihorcore.com/v1/numo"
+  },
   "assets": {
     "directory": "./dist/client",
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/v1/*", "/mcp", "/mcp/*", "/go/*"]
-  },
-  "vars": {
-    "VITE_CLERK_PUBLISHABLE_KEY": "",
-    "CLERK_PUBLISHABLE_KEY": ""
-  },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "numo-db",
-      "database_id": "YOUR_D1_DATABASE_ID",
-      "migrations_dir": "drizzle"
-    }
-  ]
+    "run_worker_first": ["/collect", "/v1/*", "/mcp", "/mcp/*", "/go/*"]
+  }
 }

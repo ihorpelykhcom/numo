@@ -1,69 +1,70 @@
 import { Hono } from 'hono';
-import { type AppEnv, requireAuth } from './lib/auth';
-import { mcpRouter } from './mcp';
-import { analyticsRouter } from './routes/analytics';
-import { apiKeysRouter } from './routes/api-keys';
-import { authRouter } from './routes/auth';
-import { collectRouter } from './routes/collect';
-import { goalsRouter } from './routes/goals';
-import { goRouter, linksRouter } from './routes/links';
-import { openApiRouter } from './routes/openapi';
-import { sharesRouter } from './routes/shares';
-import { websitesRouter } from './routes/websites';
 
-const app = new Hono<AppEnv>();
-const v1 = new Hono<AppEnv>();
+interface EdgeEnv {
+  Bindings: {
+    UPSTREAM_API_URL?: string;
+    ASSETS?: Fetcher;
+  };
+}
 
-// Security headers middleware
-app.use('*', async (c, next) => {
-  await next();
-  c.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  c.header('X-Content-Type-Options', 'nosniff');
-  c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
-});
+const app = new Hono<EdgeEnv>();
 
-// Public endpoints
-v1.get('/health', async (c) => {
-  let dbStatus: 'ok' | 'error' = 'ok';
-  try {
-    await c.env.DB.prepare('SELECT 1').first();
-  } catch {
-    dbStatus = 'error';
+function getUpstream(env: EdgeEnv['Bindings']): string {
+  return (env.UPSTREAM_API_URL || 'https://services.api.ihorcore.com/v1/numo').replace(/\/+$/, '');
+}
+
+async function proxyToGoApi(c: { req: { raw: Request }; env: EdgeEnv['Bindings'] }, upstreamPath: string): Promise<Response> {
+  const req = c.req.raw;
+  const incomingUrl = new URL(req.url);
+  const targetUrl = `${getUpstream(c.env)}${upstreamPath}${incomingUrl.search}`;
+
+  const headers = new Headers(req.headers);
+  const cf = (req as Request & { cf?: { country?: string; city?: string } }).cf;
+  if (cf?.country) headers.set('CF-IPCountry', cf.country);
+  if (cf?.city) headers.set('CF-IPCity', cf.city);
+  headers.set('X-Forwarded-Host', incomingUrl.hostname);
+  headers.delete('host');
+
+  const init: RequestInit = {
+    method: req.method,
+    headers,
+    redirect: 'manual',
+  };
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    init.body = req.body;
   }
 
-  return c.json({
-    app: 'numo',
-    version: 'v1',
-    status: 'ok',
-    db: dbStatus,
-    timestamp: new Date().toISOString(),
+  const upstreamRes = await fetch(targetUrl, init);
+  const resHeaders = new Headers(upstreamRes.headers);
+  resHeaders.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  resHeaders.set('X-Content-Type-Options', 'nosniff');
+  resHeaders.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+  return new Response(upstreamRes.body, {
+    status: upstreamRes.status,
+    headers: resHeaders,
   });
+}
+
+// Edge collection endpoint (first-party domain numo.ihorpelykh.com/collect)
+app.all('/collect', (c) => proxyToGoApi(c, '/collect'));
+app.all('/v1/collect', (c) => proxyToGoApi(c, '/collect'));
+
+// Edge MCP endpoint (numo.ihorpelykh.com/mcp -> Go API /v1/numo/mcp)
+app.all('/mcp', (c) => proxyToGoApi(c, '/mcp'));
+
+// Proxy API calls under /v1/numo/* directly to Go API
+app.all('/v1/numo/*', (c) => {
+  const path = new URL(c.req.url).pathname.replace(/^\/v1\/numo/, '');
+  return proxyToGoApi(c, path || '/');
 });
 
-v1.route('/collect', collectRouter);
-v1.route('/auth', authRouter);
-v1.route('/share', sharesRouter);
-v1.route('/openapi.json', openApiRouter);
-
-// Protected /v1/* endpoints
-v1.use('/websites/*', requireAuth);
-v1.use('/websites', requireAuth);
-v1.use('/analytics/*', requireAuth);
-v1.use('/goals/*', requireAuth);
-v1.use('/goals', requireAuth);
-v1.use('/links/*', requireAuth);
-v1.use('/links', requireAuth);
-v1.use('/api-keys/*', requireAuth);
-v1.use('/api-keys', requireAuth);
-
-v1.route('/websites', websitesRouter);
-v1.route('/analytics', analyticsRouter);
-v1.route('/goals', goalsRouter);
-v1.route('/links', linksRouter);
-v1.route('/api-keys', apiKeysRouter);
-
-app.route('/v1', v1);
-app.route('/mcp', mcpRouter);
-app.route('/go', goRouter);
+// Fallback to SPA static assets
+app.all('*', (c) => {
+  if (c.env.ASSETS) {
+    return c.env.ASSETS.fetch(c.req.raw);
+  }
+  return c.text('Not Found', 404);
+});
 
 export default app;

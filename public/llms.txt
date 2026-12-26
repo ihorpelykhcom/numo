@@ -1,0 +1,29 @@
+# Numo Analytics
+
+> Privacy-first, cookie-free web analytics (Umami-compatible) hosted at https://numo.ihorpelykh.com with Go API at https://services.api.ihorcore.com/v1/numo.
+
+## Public Routes (no auth required)
+- https://numo.ihorpelykh.com/ — Product landing page
+- https://numo.ihorpelykh.com/docs — Public documentation
+- https://numo.ihorpelykh.com/llms.txt — Machine-readable AI specification
+- https://numo.ihorpelykh.com/script.js — 2.4 KB cookie-free tracker script
+
+## Tracker Installation
+```html
+<script defer src="https://numo.ihorpelykh.com/script.js" data-website-id="ws_your_id"></script>
+```
+Supports `window.numo.track(name, props)`, `window.numo.identify(props)`, `data-numo-event`, `data-domains`, `data-exclude-search`, `data-exclude-hash`, `data-tag`.
+
+## Core API Endpoints (Base: https://services.api.ihorcore.com/v1/numo)
+Auth: `Authorization: Bearer <clerk_jwt_or_numo_api_key>`
+- `POST /collect` (public) — Track pageviews, custom events, and identify payloads
+- `GET /me` — Current user identity & role
+- `GET /websites`, `POST /websites`, `POST /websites/{id}/reset`, `DELETE /websites/{id}`
+- `GET /analytics/overview` — KPIs, time-series, compare mode, filters, and all breakdowns
+- `GET /analytics/metrics` — Full breakdown by dimension (`pages`, `entry`, `exit`, `titles`, `referrers`, `channels`, `utmSource`, `utmMedium`, `utmCampaign`, `browsers`, `os`, `devices`, `screens`, `countries`, `regions`, `cities`, `languages`, `events`)
+- `GET /analytics/realtime` — Live 30-minute activity & stream
+- `GET /sessions`, `GET /sessions/{sessionId}`, `GET /sessions/weekly`
+- `GET /goals`, `POST /goals`, `DELETE /goals/{id}`
+- `POST /reports/funnel`, `GET /reports/retention`, `GET /reports/journey`, `GET /reports/attribution`, `GET /reports/revenue`
+- `GET /api-keys`, `POST /api-keys`, `DELETE /api-keys/{id}`
+- `POST /mcp` (or `https://numo.ihorpelykh.com/mcp`) — Streamable HTTP JSON-RPC 2.0 MCP Server (8 tools: `list_websites`, `get_overview`, `get_realtime`, `get_metrics`, `list_sessions`, `get_session_detail`, `run_funnel`, `run_revenue`)

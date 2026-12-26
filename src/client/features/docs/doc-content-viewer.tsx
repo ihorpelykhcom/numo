@@ -1,18 +1,30 @@
 import * as React from 'react';
-import { usePreferences } from '@/lib/preferences';
+import { highlightCodeElement } from './highlight';
 
 interface DocContentViewerProps {
   htmlContent: string;
 }
 
 export function DocContentViewer({ htmlContent }: DocContentViewerProps) {
-  const { lang } = usePreferences();
-  const copyLabel = lang === 'uk' ? 'Копіювати' : 'Copy';
-  const copiedLabel = lang === 'uk' ? 'Скопійовано' : 'Copied';
+  const copyLabel = 'Копіювати';
+  const copiedLabel = 'Скопійовано';
   const containerRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     if (!containerRef.current) return;
+
+    const seenHeadings = new Map<string, number>();
+    containerRef.current.querySelectorAll('h2, h3').forEach((el) => {
+      const base =
+        (el.textContent || '')
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}\s-]/gu, '')
+          .trim()
+          .replace(/\s+/g, '-') || 'section';
+      const cnt = (seenHeadings.get(base) || 0) + 1;
+      seenHeadings.set(base, cnt);
+      el.id = cnt === 1 ? base : `${base}-${cnt}`;
+    });
 
     const detailElements = containerRef.current.querySelectorAll('details');
     detailElements.forEach((detail) => {
@@ -182,6 +194,7 @@ export function DocContentViewer({ htmlContent }: DocContentViewerProps) {
 
       if (codeElement) {
         codeElement.className = 'font-mono block leading-relaxed';
+        highlightCodeElement(codeElement, langName);
       }
 
       pre.parentNode?.insertBefore(wrapper, pre);

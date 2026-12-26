@@ -1,19 +1,13 @@
 # Numo MCP Server (AI Асистент)
 
-Хмарний сервер протоколу **Model Context Protocol (MCP)** підключає веб-аналітику **numo** безпосередньо до AI-асистентів у **Cursor IDE**, **Claude Desktop**, **Windsurf**, **Zed** або **Antigravity**.
+Вбудований сервер **Model Context Protocol (MCP)** (`POST /mcp` / `POST /v1/numo/mcp`) підключає вашу веб-аналітику **Numo** безпосередньо до **Cursor**, **Claude Desktop**, **Windsurf**, **Zed** або **Antigravity**.
 
-Сервер працює в **глобальному режимі акаунта (Account-Level Scope)**: AI бачить усі ваші сайти, статистику в реальному часі, UTM-кампанії та конверсії цілей.
+## 1. Створіть API-ключ
 
----
+1. Відкрийте **Налаштування → Додатково → API-ключі**.
+2. Натисніть **Створити ключ** — токен `numo_…` показується лише один раз (сервер зберігає тільки його SHA-256 хеш).
 
-## Де взяти токен для підключення
-
-1. Перейдіть у розділ **Профіль та API Токени** (іконка ключа у нижньому лівому куті бічної панелі).
-2. Натисніть **New API Key** — токен (`numo_...`) показується **лише один раз**.
-
-> **Як це працює:** сервер зберігає лише SHA-256 хеш токена, а не сам токен.
-
-## Конфігурація клієнта
+## 2. Додайте конфігурацію в AI-клієнт
 
 ```json
 {
@@ -28,82 +22,15 @@
 }
 ```
 
----
+## Доступні інструменти (8 Tools)
 
-## Доступні інструменти (Tools)
-
-<details>
-<summary><span class="text-rose-400 font-mono font-semibold mr-2">TOOL</span> list_websites — Список усіх сайтів</summary>
-
-Повертає перелік усіх сайтів вашого акаунта з ID, доменами та посиланнями публічного доступу.
-
-```json
-{
-  "name": "list_websites",
-  "arguments": {}
-}
-```
-</details>
-
-<details>
-<summary><span class="text-rose-400 font-mono font-semibold mr-2">TOOL</span> get_overview — Загальні KPI та графік</summary>
-
-Повертає перегляди, унікальних відвідувачів, візити, bounce rate та таймсерію за період `24h`, `7d`, `30d` або `90d`.
-
-```json
-{
-  "name": "get_overview",
-  "arguments": {
-    "websiteId": "all",
-    "range": "7d"
-  }
-}
-```
-</details>
-
-<details>
-<summary><span class="text-rose-400 font-mono font-semibold mr-2">TOOL</span> get_realtime — Активні відвідувачі (5 хв)</summary>
-
-Показує кількість відвідувачів прямо зараз та стрічку останніх подій.
-
-```json
-{
-  "name": "get_realtime",
-  "arguments": {
-    "websiteId": "all"
-  }
-}
-```
-</details>
-
-<details>
-<summary><span class="text-rose-400 font-mono font-semibold mr-2">TOOL</span> get_traffic_and_utm — Трафік та UTM-кампанії</summary>
-
-Повертає топ сторінок, реферерів та повну розбивку за `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`.
-
-```json
-{
-  "name": "get_traffic_and_utm",
-  "arguments": {
-    "websiteId": "all",
-    "range": "30d"
-  }
-}
-```
-</details>
-
-<details>
-<summary><span class="text-rose-400 font-mono font-semibold mr-2">TOOL</span> get_events — Кастомні події та цілі</summary>
-
-Повертає лічильники кастомних подій і конверсії по налаштованих цілях.
-
-```json
-{
-  "name": "get_events",
-  "arguments": {
-    "websiteId": "all",
-    "range": "30d"
-  }
-}
-```
-</details>
+| Інструмент | Опис |
+| :--- | :--- |
+| `list_websites` | Список усіх доступних сайтів акаунта |
+| `get_overview` | KPI, дельти, таймсерія та розбивки (підтримує фільтри `country`, `path`) |
+| `get_realtime` | Онлайн зараз і події за останні 30 хвилин |
+| `get_metrics` | Детальна розбивка за будь-яким виміром (`pages`, `channels`, `utmCampaign`, `events` тощо) |
+| `list_sessions` | Останні сесії з пошуком за країною, містом, браузером чи ОС |
+| `get_session_detail` | Повний таймлайн дій і властивості `identify()` для сесії |
+| `run_funnel` | Розрахунок багатоетапної воронки конверсій |
+| `run_revenue` | Підсумок доходу за подіями з полями `revenue` / `amount` |
